@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coop heater</title>
+<!-- Message format learned from diesel-heater-ble by Spettacolo83 and contributors (MIT licence). -->
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1c1210);--ink:light-dark(#2a1512,#fbeee6);--soft:light-dark(#6d4f49,#cfb3a9);--barn:light-dark(#9c2a1f,#7a2118);--line:light-dark(#dcc9c4,#50332d);--card:light-dark(#fbf3f0,#2a1b18);--yolk:#ffc53d;--metal:light-dark(#e9dfdc,#4a3530)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,Roboto,sans-serif}
+.band{padding:24px max(4vw,16px)}.in{max-width:1080px;margin:auto}
+.top{background:var(--barn);color:#fff}
+.bar,.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.bar{justify-content:space-between}
+h1{font-size:22px;margin:0}h2{font-size:24px;margin:0 0 12px;line-height:1.2}h3{margin:18px 0 6px;font-size:18px}
+button,select,input{font:inherit;min-height:48px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 16px;max-width:100%}
+button{font-weight:650;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--yolk);outline-offset:2px}
+.main{background:var(--yolk);color:#2a1512;border-color:var(--yolk)}
+.link{background:none;border:0;color:inherit;text-decoration:underline;padding:8px 4px}
+#say{font-size:clamp(32px,6vw,52px);line-height:1.08;font-weight:750;margin:22px 0 8px}#sub{margin:0;font-size:19px;max-width:42em}
+.go{display:flex;gap:12px;margin-top:20px;flex-wrap:wrap}.go button{min-height:64px;font-size:20px;padding:8px 28px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0}
+.facts dt{color:var(--soft);font-size:15px}.facts dd{margin:0;font-size:28px;font-weight:700}
+.step{display:flex;align-items:center;gap:16px;margin:14px 0}.step button{width:72px;height:72px;font-size:34px;padding:0}.step output{font-size:44px;font-weight:750;min-width:2.6em;text-align:center}
+[aria-pressed=true]{background:var(--barn);color:#fff;border-color:var(--barn)}
+#fault{background:var(--yolk);color:#2a1512}#fault li{margin:6px 0}
+#prac{background:var(--ink);color:var(--bg);padding:8px max(4vw,16px)}
+#msg{min-height:1.5em;font-weight:600;margin:14px 0 0}
+svg{width:100%;height:auto;display:block}svg text{font-size:14px;fill:var(--ink);font-weight:600}
+.p{fill:var(--metal);stroke:var(--soft);stroke-width:2}.bad .p{fill:var(--yolk);stroke:#b3170a;stroke-width:5}.bad text{font-weight:800}
+#flame{fill:#f0641e}.spin{animation:s 1.2s linear infinite;transform-box:fill-box;transform-origin:center}@keyframes s{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+label{display:block;font-weight:600;margin-top:12px}label input,label select{display:block;width:100%;margin-top:4px;font-weight:400}input[type=range]{padding:0;border:0;accent-color:var(--barn)}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+details{border-top:1px solid var(--line);padding:6px 0}summary{cursor:pointer;font-weight:650;padding:10px 0}
+textarea{width:100%;height:180px;font:13px/1.4 Consolas,monospace;background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.note{color:var(--soft);font-size:15px}
+dialog{border:0;border-radius:14px;max-width:min(460px,92vw);padding:24px;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0009}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style></head><body>
+<div id="prac" hidden><b>Practice mode.</b> This is a pretend heater. Nothing here touches the real one.
+ <span class="row"><select id="pf" aria-label="Pretend something broke"></select><button id="pend">Leave practice</button></span></div>
+<header class="band top"><div class="in">
+ <div class="bar"><h1>Coop heater</h1><span id="link">Not connected</span></div>
+ <div id="say" role="status"></div><p id="sub"></p>
+ <div class="go" id="g0"><button class="main" id="con">Connect to heater</button><button id="try">Practice first</button><button class="link" id="all">Can't find it? Show every Bluetooth device</button></div>
+ <div class="go" id="g1" hidden><button class="main" id="heat">Start heat</button><button id="fan">Fan only</button><button id="dis" class="link">Disconnect</button></div>
+ <p id="msg" role="alert"></p></div></header>
+<section class="band" id="fault" hidden><div class="in"><h2 id="ft"></h2><p id="fw"></p><ol id="fl"></ol><p id="fn">The code tells you which part the heater is complaining about. The cause can be next door to it, so work down the list in order.</p><button id="hush">Stop repeating this out loud</button></div></section>
+<main class="band"><div class="in">
+<dl class="facts"><div><dt>Air at the heater</dt><dd id="v1">–</dd></div><div><dt>Heater body</dt><dd id="v2">–</dd></div><div><dt>Power supply</dt><dd id="v3">–</dd></div><div><dt>Last heard from</dt><dd id="v4">–</dd></div></dl>
+<div class="grid" style="margin-top:28px"><section><h2>How warm?</h2>
+<div class="row"><button id="mL" aria-pressed="false">Set a heat level</button><button id="mT" aria-pressed="false">Hold a temperature</button></div>
+<div class="step"><button id="dn" aria-label="Down one">−</button><output id="set">–</output><button id="up" aria-label="Up one">+</button></div>
+<p class="note" id="mh">Connect to change this.</p>
+<div class="row"><button id="unit">Switch to °F</button><button id="auto" aria-pressed="false">Auto start and stop: off</button></div>
+<p class="note">Auto start and stop lets the heater light itself with nobody there. Leave it off unless you want that.</p></section>
+<section><h2 id="dh">Inside the heater</h2>
+<svg viewBox="0 0 440 330" role="img" aria-labelledby="dh"><rect x="60" y="20" width="320" height="235" rx="16" fill="none" stroke="var(--soft)" stroke-width="3"/>
+<g id="p-tank"><rect class="p" x="76" y="34" width="120" height="44" rx="8"/><text x="136" y="61" text-anchor="middle">Fuel tank</text></g>
+<g id="p-board"><rect class="p" x="240" y="34" width="126" height="44" rx="6"/><text x="303" y="61" text-anchor="middle">Panel, wiring</text></g>
+<path d="M136 78v44M160 134h40v20" fill="none" stroke="var(--soft)" stroke-width="4"/>
+<g id="p-pump"><rect class="p" x="92" y="104" width="88" height="32" rx="14"/><text x="136" y="125" text-anchor="middle">Fuel pump</text></g>
+<g id="p-burner"><rect class="p" x="164" y="154" width="140" height="66" rx="30"/><path id="flame" hidden d="M190 208c-10-20 8-24 8-42 16 12 20 24 14 42z"/><text x="252" y="192" text-anchor="middle">Burner</text></g>
+<g id="p-glow"><rect class="p" x="206" y="104" width="78" height="32" rx="6"/><path d="M245 136v20" stroke="var(--soft)" stroke-width="5"/><text x="245" y="125" text-anchor="middle">Igniter</text></g>
+<g id="p-sensor"><circle class="p" cx="334" cy="120" r="14"/><text x="334" y="154" text-anchor="middle">Sensor</text></g>
+<g id="p-fan"><circle class="p" cx="112" cy="188" r="30"/><path id="blade" d="M112 164v48M88 188h48" stroke="var(--soft)" stroke-width="7" stroke-linecap="round"/><text x="112" y="240" text-anchor="middle">Fan</text></g>
+<g id="p-air"><path class="p" d="M322 170h72v-12l34 30-34 30v-12h-72z"/><text x="370" y="193" text-anchor="middle">Warm air</text></g>
+<g id="p-exhaust"><path class="p" d="M222 220h24v56h110v24H222z"/><text x="290" y="320" text-anchor="middle">Exhaust, to outside</text></g>
+<g id="p-power"><rect class="p" x="8" y="276" width="120" height="36" rx="8"/><path d="M68 276v-20" stroke="var(--soft)" stroke-width="5"/><text x="68" y="299" text-anchor="middle">Power supply</text></g></svg>
+<p class="note">Not to scale. When there is a fault, the part it points to lights up.</p></section></div>
+<section style="margin-top:28px"><h2>The voice</h2>
+<p>These words come out of this computer or phone, in whatever voice you pick. The voice built into the heater itself is separate, and this app can't change it.</p>
+<div class="grid"><div><button id="von" aria-pressed="true">Voice is on</button>
+<label>Who speaks<select id="vv"></select></label><label>Speed<input type="range" id="vr" min=".5" max="1.6" step=".1"></label><label>Pitch<input type="range" id="vp" min=".3" max="1.8" step=".1"></label>
+<label id="coldl">Warn me when the air drops below (leave empty for never)<input id="cold" type="number" inputmode="numeric"></label></div>
+<div><details><summary>Change what it says</summary><p class="note">{temp}, {volts} and {setting} fill in with live numbers.</p><div id="lines"></div><button id="rst">Put the original words back</button></details></div></div></section>
+<section style="margin-top:28px"><h2>Help</h2><div id="codes"></div>
+<details><summary>Report for Claude</summary><p>If something doesn't work, copy this and paste it into our chat. It holds the raw messages to and from the heater.</p><textarea id="log" readonly aria-label="Report"></textarea><button id="cp">Copy report</button></details>
+<p class="note">This app only watches while it is open and in Bluetooth range. It is not a carbon monoxide alarm. Keep a separate working one where people and birds are.</p></section>
+</div></main>
+<dialog id="dlg"><h2>Before it lights</h2><p>Is the exhaust pipe clear of snow and ice, and running all the way outside? Is there nothing burnable near the hot end, including bedding and visqueen?</p><div class="row"><button class="main" id="yes">Yes, start heat</button><button id="no">Not yet</button></div></dialog>
+<script>{
+const $=i=>document.getElementById(i),U=n=>`0000${n}-0000-1000-8000-00805f9b34fb`,wait=t=>new Promise(r=>setTimeout(r,t));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('coop.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('coop.'+k,JSON.stringify(v))}catch{}}};
+const F={
+2:['E2','Power problem','p-power','The heater says its supply voltage is wrong.',['Look at the power supply number above. On a 12 volt supply, well under 11.5 while it is lighting means it is starved.','Push the plug and adapter firmly together. Feel for looseness, not heat.','Try a shorter or thicker cord. Lighting takes the most power, so weak supplies fail right then.','If you use a battery, charge it and try again.']],
+3:['E3','Igniter problem','p-glow','The part that lights the fuel is not working right.',['Turn it off and let the fan finish. Then unplug it.','Once it is cold, check that the igniter wire is plugged in and not burnt.','If the wire looks fine, the igniter is probably worn out. It is a replaceable part.']],
+4:['E4','Fuel pump problem','p-pump','The heater cannot run its fuel pump properly.',['Listen when it starts. A good pump ticks steadily.','With the power unplugged, check the plug on the pump.','No tick with a good plug usually means a stuck pump or a broken wire.']],
+5:['E5','Too hot','p-air','The heater got too hot and is protecting itself.',['Leave it plugged in so the fan can cool it.','Clear anything blocking the warm air outlet or a kinked duct.','Clear dust, feathers and bedding from the air intake.','Do not restart until it is cool and the blockage is gone.']],
+6:['E6','Fan problem','p-fan','The fan is not turning the way it should.',['Unplug it once it is cool.','Look in the intake for feathers, bedding or ice.','The fan should spin freely by hand. If it grinds or sticks, it needs replacing.']],
+7:['E7','Panel cannot talk to the heater','p-board','The control panel and the main board have lost each other.',['Unplug the power, wait a minute, plug it back in.','Check the cable between the panel and the heater for a loose plug or chew marks.']],
+8:['E8','Flame went out','p-burner','It was burning and then the flame died.',['Check the fuel level.','In deep cold, regular diesel turns to jelly. Use winter or No. 1 diesel.','Look for air bubbles in the fuel line.','Check the exhaust and the burner air intake for snow or ice.']],
+9:['E9','Temperature sensor problem','p-sensor','A sensor is giving a reading that makes no sense.',['Unplug it once it is cool and check the sensor wire.','If the wire is fine, the sensor probably needs replacing.']],
+10:['E10','Would not light','p-burner','It tried to start and never got a flame.',['Check the fuel level, and that the fuel suits the cold.','Check the exhaust and burner air intake for snow or ice.','Listen for the pump ticking.','Do not keep trying over and over. Unburnt fuel collects inside and can flare up. After two tries, stop and find the cause.']],
+11:['ECO','Carbon monoxide','p-exhaust','The heater smells exhaust gas. You cannot see or smell it, and it can kill people and birds.',['Get everyone out into fresh air now. Do not go in to look at the heater.','If you can do it from outside, open the doors wide.','If anyone has a headache, or feels dizzy or sick, call 911.','Do not run it again until you have found and fixed the exhaust leak and a separate alarm reads clear.']]};
+const L0={on:['Heat comes on','The coop heater is on.'],cool:['Cooling down','Heat is off. The fan is still cooling it. Leave the power on.'],off:['Fully off','The coop heater is off and cooled down.'],fan:['Fan only','The fan is running with no heat.'],cold:['Coop is cold','The coop is getting cold. It is {temp} degrees.'],lost:['Lost contact','I have lost touch with the coop heater.'],fault:['A fault (it adds what is wrong)','Coop heater trouble.']};
+let lines=store.get('lines',{}),V=store.get('voice',{on:true,rate:1,pitch:1,name:''}),cold=store.get('cold','');
+const log=[];const note=s=>{log.push(new Date().toLocaleTimeString()+' '+s);if(log.length>300)log.shift();$('log').value=log.join('\n')};
+const hex=b=>[...b].map(x=>x.toString(16).padStart(2,'0')).join(' ');
+const pack=(...b)=>{b=[0xba,0xab,...b];return Uint8Array.from([...b,b.reduce((a,c)=>a+c)&255])};
+const cmd=k=>pack(4,0xbb,k,0,0),ASK=pack(4,0xcc,0,0,0);
+let heardLast='',same=0;
+let port=null,dev=null,practice=false,S=null,at=0,busy=false,buf=[],bufAt=0,poll=0,waiters=[],hush=false,sayAt=0,wantLink=false,coldSaid=false,spoken=null;
+const fresh=()=>port&&S&&Date.now()-at<8000,deg=()=>S?.f?'°F':'°C';
+function speak(k,extra=''){if(!V.on||!('speechSynthesis'in window))return;
+ const t=((lines[k]??L0[k]?.[1]??'')+' '+extra).replace('{temp}',S?.air??'').replace('{volts}',S?.volts??'').replace('{setting}',S?.set??'');
+ const u=new SpeechSynthesisUtterance(t),v=speechSynthesis.getVoices().find(v=>v.name===V.name);if(v){u.voice=v;u.lang=v.lang}else u.lang='en-US';u.rate=V.rate;u.pitch=V.pitch;speechSynthesis.speak(u);window.lastSaid=t}
+function feed(bytes){const n=Date.now();if(n-bufAt>1500)buf=[];bufAt=n;const hx=hex(bytes);if(hx===heardLast)same++;else{if(same)note('(same reply '+same+' more times)');same=0;heardLast=hx;note('heard '+hx)}buf.push(...bytes);
+ for(;;){while(buf.length>1&&!(buf[0]===0xab&&buf[1]===0xba))buf.shift();if(buf.length<4)return;const len=buf[2]+4;if(len>64){buf.shift();continue}if(buf.length<len)return;
+  const m=buf.splice(0,len);if((m.slice(0,-1).reduce((a,c)=>a+c)&255)!==m.at(-1))note('  (check number did not match)');if(m[2]===0x11&&m[3]===0xcc)status(m)}}
+function status(d){const old=S,err=d[5]===255?d[6]:0;
+ S={st:d[4],err,isErr:d[5]===255,mode:d[5]===255?old?.mode:d[5],set:d[5]===255?old?.set:d[6],auto:d[8]===1,volts:d[9],f:d[10]===1,air:d[11]-(d[10]===1?22:30),floor:d[11]===0,body:d[12]<<8|d[13]};at=Date.now();
+ const key=S.isErr?'e'+err:'s'+(S.st===6?0:S.st);
+ if(key!==spoken){const first=spoken===null;spoken=key;if(S.isErr){hush=false;sayFault()}else if(!first)speak({0:'off',1:'on',2:'cool',4:'fan'}[key.slice(1)]||'none')}
+ if(cold!==''&&S.air<+cold){if(!coldSaid){coldSaid=true;speak('cold')}}else if(cold===''||S.air>+cold+2)coldSaid=false;
+ waiters.splice(0).forEach(f=>f(S));draw()}
+function sayFault(){sayAt=Date.now();const f=F[S.err];speak('fault',f?(S.err===11?f[1]+'. '+f[4][0]+' '+f[3]:f[1]+'. '+f[3]):'The heater shows a code I do not know, number '+S.err+'.')}
+const next=ms=>new Promise(r=>{const f=s=>{clearTimeout(t);r(s)},t=setTimeout(()=>{waiters=waiters.filter(x=>x!==f);r(null)},ms);waiters.push(f)});
+let chain=Promise.resolve();
+const send=b=>{const p=port,j=chain.then(async()=>{if(!p||p!==port)throw Error('Not connected');if(b!==ASK||!same)note('sent  '+hex(b));await p(b)});chain=j.catch(()=>{});return j};
+const ask=async(ms=3000)=>{const w=next(ms);try{await send(ASK)}catch{return null}return w};
+const M=t=>$('msg').textContent=t||'';
+// One press sends one command, only after a brand new status says it is safe. Nothing is ever resent by itself.
+async function act(allowed,bytes,done,doing,secs=10){if(busy)return;busy=true;M(doing);draw();try{const s=await ask();
+ if(!s)return M('The heater did not answer, so I sent nothing. Move closer, or use its own panel.');
+ const no=allowed(s);if(no)return M(no);await send(bytes);const end=Date.now()+secs*1000;
+ while(Date.now()<end){await wait(500);const n=await ask(2000);if(n&&(done(n,s)||n.isErr&&!s.isErr))return M('')}
+ M('I sent it once, but the heater did not show a change. Check its panel before you press again.')}
+ catch(e){note('problem '+e.message);M('That may not have reached the heater. Check its panel before you press again.')}finally{busy=false;draw()}}
+const idle=s=>s.st===0||s.st===6;
+const startHeat=()=>act(s=>s.isErr?'There is a fault showing. Fix that first.':idle(s)?'':'The heater is not fully off, so I did not send start.',cmd(0xa1),n=>n.st===1,'Starting…',20);
+const stopHeat=()=>act(s=>s.st===1?'':'The heater is not heating right now, so I sent nothing.',cmd(0xa1),n=>n.st!==1,'Turning heat off…');
+const step=k=>act(s=>s.isErr?'There is a fault showing. Fix that first.':'',cmd(k),(n,s)=>n.set!==s.set,'Changing…',4);
+function draw(){const c=!!port,ok=fresh(),s=S,f=s?.isErr?F[s.err]:null;
+ $('link').textContent=practice?'Practice heater':c?(ok?'Connected':'Waiting for the heater'):wantLink?'Trying to reconnect':'Not connected';
+ $('g0').hidden=c||wantLink;$('g1').hidden=!c&&!wantLink;$('prac').hidden=!practice;
+ let a='Not connected',b='Stand near the heater with it plugged in, and close the Vevor app first. Only one thing can talk to it at a time.';
+ if(wantLink&&!c){a='Lost contact';b='The heater keeps doing whatever it was doing. Move closer and I will keep trying.'}
+ else if(c&&!ok){a=s?'No answer':'Saying hello…';b=s?'I cannot see what the heater is doing right now. Use its panel if you need to.':'Waiting for its first reply.'}
+ else if(c){[a,b]=s.isErr?[f?f[1]:'Unknown fault',f?`Code ${f[0]}. ${f[3]}`:`The heater shows fault number ${s.err}, which is not on my list. Check its panel.`]:({0:['Heater is off','Ready when you are.'],6:['Standing by','Not heating right now.'],1:['Heat is on',s.mode===1?`Holding ${s.set}${deg()}.`:`Running at level ${s.set}.`],2:['Cooling down','Heat is off. Leave the power on until the fan stops.'],4:['Fan only','Moving air with no heat.']}[s.st]||['Busy',`The heater reports step ${s.st}, which I do not recognise. Use its own panel to turn it off.`])}
+ $('say').textContent=a;$('sub').textContent=b;
+ const dead=!ok||busy;$('heat').textContent=s?.st===1?'Turn heat off':s?.st===2?'Cooling down…':'Start heat';$('heat').disabled=dead||!(s.st===1||idle(s)&&!s.isErr);
+ $('fan').textContent=s?.st===4?'Stop fan':'Fan only';$('fan').disabled=dead||s.isErr||!(idle(s)||s.st===4);
+ for(const i of['mL','mT','dn','up','unit','auto'])$(i).disabled=dead||s.isErr;if(!dead&&s.mode===0&&s.set<=1)$('dn').disabled=true;
+ $('v1').textContent=ok?(s.floor?'≤ ':'')+s.air+deg():'–';$('v2').textContent=ok?s.body+'°':'–';$('v3').textContent=ok?s.volts+' V':'–';
+ $('v4').textContent=at&&S?Math.round((Date.now()-at)/1000)+' s ago':'–';
+ $('set').textContent=ok&&s.set?(s.mode===1?s.set+'°':s.set):'–';$('mL').setAttribute('aria-pressed',ok&&s.mode===0);$('mT').setAttribute('aria-pressed',ok&&s.mode===1);
+ $('mh').textContent=!ok?'Connect to change this.':s.mode===1?'The heater works to hold this temperature, measured where its sensor is.':!s.set?'The heater shows its level once the heat is on.':'1 is the gentlest. If + does nothing, it is already at its highest.';
+ $('unit').textContent=s?.f?'Switch to °C':'Switch to °F';$('auto').textContent='Auto start and stop: '+(ok&&s.auto?'on':'off');$('auto').setAttribute('aria-pressed',!!(ok&&s.auto));
+ const show=!!s?.isErr;$('fault').hidden=!show;if(show){$('ft').textContent=f?`${f[1]} (${f[0]}): what to do`:`Fault ${s.err}`;$('fw').textContent=ok?'':'This was the last thing I heard before losing contact.';const h=(f?.[4]||['Write down the code on the heater panel and copy the report below into our chat.']).join('|');if($('fl').dataset.h!==h){$('fl').dataset.h=h;$('fl').replaceChildren(...h.split('|').map(t=>Object.assign(document.createElement('li'),{textContent:t})))}$('fn').hidden=s.err===11;$('hush').hidden=hush||!V.on}
+ document.querySelectorAll('svg g').forEach(g=>g.classList.toggle('bad',show&&f?.[2]===g.id));$('dh').textContent=show&&f?'Where the fault is':'Inside the heater';
+ if(ok&&s.st===1&&!s.isErr)$('flame').removeAttribute('hidden');else $('flame').setAttribute('hidden','');$('blade').classList.toggle('spin',!!ok&&[1,2,4].includes(s.st)&&s.err!==6)}
+function up(p){port=p;buf=[];clearInterval(poll);poll=setInterval(()=>{if(!busy)send(ASK).catch(e=>note('problem '+e.message));if(S?.isErr&&!hush&&Date.now()-sayAt>(S.err===11?20000:60000))sayFault();draw()},2000);ask().then(async s=>{if(s||port!==p)return;
+  // The maker's app sets the clock after connecting; some heaters stay quiet until it does.
+  const d=new Date();note('no reply yet, sending the clock');try{await send(pack(5,0xea,d.getHours(),d.getMinutes(),d.getSeconds(),d.getDay()))}catch{}
+  if(!await ask(5000)&&port===p)M('Connected, but the heater is not answering. Close the Vevor app everywhere, unplug and replug the heater if it is cold and off, then try again. If it still says this, copy the report at the bottom to Claude.')});draw()}
+function down(){port=null;clearInterval(poll);draw()}
+function reset(){down();S=null;at=0;spoken=null;M('')}
+async function open(){const g=await dev.gatt.connect();const sv=await g.getPrimaryServices();note('services '+sv.map(s=>s.uuid.slice(4,8)).join(' '));
+ const s=sv.find(s=>s.uuid===U('fff0'));if(!s){g.disconnect();throw Error('KIND')}
+ const cs=await s.getCharacteristics();note('channels '+cs.map(c=>c.uuid.slice(4,8)+(c.properties.notify?'n':'')+(c.properties.write?'w':'')+(c.properties.writeWithoutResponse?'q':'')).join(' '));
+ const n=cs.find(c=>c.uuid===U('fff1')),w=cs.find(c=>c.uuid===U('fff2'));if(!n||!w){g.disconnect();throw Error('KIND')}
+ n.oncharacteristicvaluechanged=e=>{const v=e.target.value;feed(new Uint8Array(v.buffer,v.byteOffset,v.byteLength))};await n.startNotifications();
+ up(b=>w.properties.write?w.writeValueWithResponse(b):w.writeValueWithoutResponse(b))}
+let retrying=false;
+async function lost(){if(!wantLink)return;if(port){note('link dropped');down();speak('lost')}if(retrying)return;retrying=true;let k=0;try{while(wantLink&&!port){await wait(4000);if(!wantLink||port)break;k++;try{await open();if(!wantLink)leave();else note('back after '+k+(k===1?' try':' tries'))}catch(e){if(k===1||k%15===0)note('retry '+k+': '+e.message)}}}finally{retrying=false}}
+async function connect(every){M('');if(!navigator.bluetooth)return M('This browser cannot use Bluetooth. Open this file in Chrome or Edge on a computer that has Bluetooth. iPhone browsers will not work.');
+ const o={optionalServices:['fff0','ffe0','bd39','181a'].map(U)};if(every)o.acceptAllDevices=true;else o.filters=[{services:[U('fff0')]},{namePrefix:'Heater'},{namePrefix:'AirHeater'},{namePrefix:'VEVOR'},{namePrefix:'Vevor'}];
+ try{dev=await navigator.bluetooth.requestDevice(o)}catch(e){note('picker '+e.message);return M(e.name==='NotFoundError'?'No heater picked. Make sure it has power, then try "Show every Bluetooth device".':'Bluetooth would not open. Check that it is turned on.')}
+ reset();note('picked '+(dev.name||'no name'));M('Connecting…');dev.ongattserverdisconnected=lost;
+ try{await open();wantLink=true;M('');draw()}catch(e){note('problem '+e.message);M(e.message==='KIND'?'That device does not speak the language I expected. If you are sure it is the heater, copy the report at the bottom to Claude.':'Could not connect. Move closer, close the Vevor app, and try again.');draw()}}
+function sim(){reset();practice=true;const d=[0xab,0xba,0x11,0xcc,0,0,3,0,0,13,1,22+18,0,40,0,0,0,0,0,0];let t=0;
+ const p=async b=>{if(b[3]===0xbb){const k=b[4];if(k===0xa1){if(d[4]===1){d[4]=2;t=Date.now()}else if(d[4]!==2)d[4]=1}
+   if(k===0xa4&&d[4]!==1&&d[4]!==2)d[4]=d[4]===4?0:4;const z=k===0xa2?1:k===0xa3?-1:0;if(z)d[6]=Math.max(d[5]?35:1,Math.min(d[5]?95:6,d[6]+z));
+   if(k===0xad&&d[5]!==1){d[5]=1;d[6]=50}if(k===0xac&&d[5]!==0){d[5]=0;d[6]=3}if(k===0xa6)d[8]^=1;
+   if(k===0xa7&&d[10]){d[10]=0;d[11]=Math.round((d[11]-22-32)/1.8)+30}if(k===0xa8&&!d[10]){d[10]=1;d[11]=Math.round((d[11]-30)*1.8+32)+22}return}
+  if(d[4]===2&&Date.now()-t>8000)d[4]=0;if(d[4]===1&&Math.random()<.3)d[11]=Math.min(90,d[11]+1);d[13]=Math.max(30,Math.min(200,d[13]+(d[4]===1?12:-12)));
+  const m=[...d],e=+$('pf').value;if(e){m[5]=255;m[6]=e;m[4]=0}setTimeout(()=>{if(port===p)feed([...m,m.reduce((a,c)=>a+c)&255])},60)};up(p)}
+const leave=()=>{wantLink=false;const g=dev?.gatt;practice=false;$('pf').value='0';reset();if(g?.connected)g.disconnect()};
+$('con').onclick=()=>connect();$('all').onclick=()=>connect(true);$('try').onclick=sim;$('pend').onclick=$('dis').onclick=leave;
+$('heat').onclick=()=>S?.st===1?stopHeat():$('dlg').showModal();$('yes').onclick=()=>{$('dlg').close();startHeat()};$('no').onclick=()=>$('dlg').close();
+$('fan').onclick=()=>{const stop=S.st===4;act(s=>stop?(s.st===4?'':'The fan mode already ended.'):idle(s)?'':'The heater has to be fully off first.',cmd(0xa4),n=>stop?n.st!==4:n.st===4,stop?'Stopping fan…':'Starting fan…')};
+$('up').onclick=()=>step(0xa2);$('dn').onclick=()=>step(0xa3);
+$('mL').onclick=()=>act(()=>'',cmd(0xac),n=>n.mode===0,'Changing…',5);$('mT').onclick=()=>act(()=>'',cmd(0xad),n=>n.mode===1,'Changing…',5);
+$('unit').onclick=()=>{const f=!S.f;act(()=>'',cmd(f?0xa8:0xa7),n=>n.f===f,'Changing…',5)};$('auto').onclick=()=>{const w=!S.auto;act(s=>s.auto===w?'It is already set that way.':'',cmd(0xa6),n=>n.auto===w,'Changing…',5)};
+$('hush').onclick=()=>{hush=true;speechSynthesis?.cancel();draw()};
+$('pf').innerHTML='<option value="0">Everything working</option>'+Object.entries(F).map(([k,f])=>`<option value="${k}">Pretend: ${f[1]}</option>`).join('');
+$('codes').innerHTML='<details><summary>What every fault code means</summary>'+Object.values(F).map(f=>`<h3>${f[0]}: ${f[1]}</h3><p>${f[3]}</p><ol>${f[4].map(x=>`<li>${x}</li>`).join('')}</ol>`).join('')+'</details>';
+function voices(){if(!('speechSynthesis'in window))return;const v=speechSynthesis.getVoices().filter(v=>v.lang.startsWith('en'));$('vv').replaceChildren(new Option('Normal voice',''),...v.map(x=>new Option(x.name,x.name)));$('vv').value=v.some(x=>x.name===V.name)?V.name:''}
+voices();if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=voices;
+const vb=()=>{$('von').textContent=V.on?'Voice is on':'Voice is off';$('von').setAttribute('aria-pressed',V.on)};vb();
+const saveV=()=>{store.set('voice',V);speechSynthesis?.cancel();speak('on')};
+$('von').onclick=()=>{V.on=!V.on;store.set('voice',V);if(!V.on)speechSynthesis?.cancel();vb()};$('vr').value=V.rate;$('vp').value=V.pitch;$('vr').onchange=e=>{V.rate=+e.target.value;saveV()};$('vp').onchange=e=>{V.pitch=+e.target.value;saveV()};$('vv').onchange=e=>{V.name=e.target.value;saveV()};
+$('cold').value=cold;$('cold').onchange=e=>{cold=e.target.value;coldSaid=false;store.set('cold',cold)};
+function drawLines(){$('lines').innerHTML=Object.entries(L0).map(([k,l])=>`<div class="line"><label>${l[0]}<input id="l-${k}"></label><button data-k="${k}">Hear it</button></div>`).join('');for(const k in L0){$('l-'+k).value=lines[k]??L0[k][1];$('l-'+k).onchange=e=>{lines[k]=e.target.value;store.set('lines',lines)}}}
+drawLines();$('lines').onclick=e=>{const k=e.target.dataset.k;if(k){speechSynthesis?.cancel();speak(k)}};$('rst').onclick=()=>{lines={};store.set('lines',lines);drawLines()};
+$('cp').onclick=async()=>{try{await navigator.clipboard.writeText($('log').value);$('cp').textContent='Copied'}catch{$('log').select();$('cp').textContent='Press Ctrl+C now'}setTimeout(()=>$('cp').textContent='Copy report',2500)};
+setInterval(()=>{if(port||wantLink)draw()},1000);draw();
+}</script></body></html>
